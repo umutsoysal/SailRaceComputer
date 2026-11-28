@@ -9,39 +9,40 @@ It mounts the production `AppShell` with a `SimulatedPositionSource`, on the
 Chicago beer-can course, with the boat approaching the start line from the south
 at 6.2 knots. Nothing in `lib/dev/` ships in the release app.
 
-## iOS Simulator (what the committed images use)
+## iOS Simulator
 
-```bash
-xcrun simctl boot "iPhone 15 Pro Max"
-open -a Simulator
-```
+Boot [Race Mate's dedicated simulator](../README.md#dedicated-ios-simulator)
+and set `RACE_MATE_SIMULATOR_ID` to its UDID in the current shell. Use this
+UDID for every command so other simulators can stay booted.
 
 Give the screenshots a clean status bar:
 
 ```bash
-xcrun simctl status_bar booted override --time "9:41" --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3
+xcrun simctl status_bar "$RACE_MATE_SIMULATOR_ID" override \
+  --time "9:41" --batteryState charged --batteryLevel 100 \
+  --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3
 ```
 
 Run the harness:
 
 ```bash
-make screenshots
+make screenshots SIMULATOR="$RACE_MATE_SIMULATOR_ID"
 ```
 
-`SIMULATOR` overrides the target device, e.g. `make screenshots SIMULATOR="iPhone 16 Pro"`.
+`make screenshots` defaults to the device named `Race Mate iPhone 17 Pro`.
 
 Drive the app to the screen you want, then write the PNG:
 
 ```bash
-xcrun simctl io booted screenshot --type=png screenshots/race.png
+xcrun simctl io "$RACE_MATE_SIMULATOR_ID" screenshot --type=png screenshots/race.png
 ```
 
 The **Race** shot is taken a couple of minutes after tapping *Start race*, so
 the clock is running, VMG is positive, and auto-advance has stepped to the
 second mark.
 
-Committed images are downscaled to half of the device's native resolution to
-keep the repository small:
+Downscale the images to a maximum dimension of 1398 pixels to keep the
+repository small:
 
 ```bash
 sips -Z 1398 screenshots/*.png

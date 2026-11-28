@@ -117,10 +117,35 @@ disabled until you connect the repo to a real Firebase project. See
 ./tool/flutterw.sh run
 
 # Target a specific device
-./tool/flutterw.sh run -d iphone   # iOS Simulator
 ./tool/flutterw.sh run -d android  # Android emulator / device
 ./tool/flutterw.sh run -d chrome   # Web
 ```
+
+### Dedicated iOS Simulator
+
+Use **Race Mate iPhone 17 Pro** (iOS 26.5) for this repo. It has its own app
+data and can stay booted alongside simulators for other projects.
+
+On a new Mac, install the iOS 26.5 runtime in Xcode if needed, then create the
+device once:
+
+```bash
+xcrun simctl create "Race Mate iPhone 17 Pro" \
+  com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro \
+  com.apple.CoreSimulator.SimRuntime.iOS-26-5
+```
+
+Find the device's UDID with `xcrun simctl list devices available`. Use that
+Mac's UDID to boot the device and run the app from the repo root:
+
+```bash
+export RACE_MATE_SIMULATOR_ID="paste-device-UDID-here"
+xcrun simctl bootstatus "$RACE_MATE_SIMULATOR_ID" -b
+open -a Simulator
+./tool/flutterw.sh run -d "$RACE_MATE_SIMULATOR_ID"
+```
+
+To run the simulated race on the same device, see [the screenshot harness](docs/screenshots.md).
 
 ### Run the boat simulator (no GPS required)
 

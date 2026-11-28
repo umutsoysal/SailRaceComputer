@@ -1,7 +1,7 @@
 FLUTTER ?= ./tool/flutterw.sh
 DART ?= ./tool/dartw.sh
 BASE_HREF ?= /
-SIMULATOR ?= iPhone 15 Pro Max
+SIMULATOR ?= Race Mate iPhone 17 Pro
 
 .PHONY: help bootstrap format analyze test coverage coverage-check screenshots ci build-web build-apk build-appbundle build-ios-no-codesign build-all clean version version-tag version-check version-sync version-android version-ios version-patch version-minor version-major version-release-patch version-release-minor version-release-major ship ship-patch ship-minor ship-major ship-android ship-ios
 
