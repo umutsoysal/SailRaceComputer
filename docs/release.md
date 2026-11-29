@@ -45,18 +45,16 @@ permission to install from that browser or file manager the first time.
 
 ### On demand — the "Package AAB" workflow
 
-For a signed Android App Bundle ready to upload to Play Console, without cutting
-a release: **Actions → Package AAB → Run workflow**.
+Google Play requires an **App Bundle (`.aab`)** for new submissions and
+updates — a plain APK is not accepted there. To get one without cutting a
+release: **Actions → Package AAB → Run workflow**.
 
-Unlike APKs, Play Console rejects debug-signed bundles. The workflow therefore
-**requires** `ANDROID_KEYSTORE_BASE64` to be configured and refuses to run
-without it. See "Repository secrets" below for setup instructions.
-
-| Input | Default | Effect |
-|-------|---------|--------|
-| `publish` | off | Also attach the AAB to the rolling `latest-build` prerelease |
-
-Every run uploads the AAB and `SHA256SUMS.txt` as workflow artifacts (kept 30 days).
+The workflow refuses to run without `ANDROID_KEYSTORE_BASE64` and the other
+signing secrets configured — Play Console rejects a debug-signed bundle, so
+there is no unsigned fallback here (unlike Package APK). Once it succeeds, the
+`.aab` is available as a workflow artifact (kept 30 days) and a run summary
+shows the filename and version. Download it and upload it directly in Play
+Console under your app's Release → the track you want.
 
 ### Tagged releases
 

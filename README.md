@@ -2,11 +2,24 @@
 
 [![CI](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/ci.yml/badge.svg)](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/ci.yml)
 [![Package APK](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/package_apk.yml/badge.svg)](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/package_apk.yml)
+[![Package AAB](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/package_aab.yml/badge.svg)](https://github.com/umutsoysal/SailRaceComputer/actions/workflows/package_aab.yml)
 [![Download APK](https://img.shields.io/github/v/release/umutsoysal/SailRaceComputer?include_prereleases&label=download%20APK&color=3DDC84&logo=android&logoColor=white)](https://github.com/umutsoysal/SailRaceComputer/releases/latest)
 [![Flutter](https://img.shields.io/badge/Flutter-3.41.1-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 A GPS-powered sailing race companion app for iOS, Android, and Web. Race Mate tracks your boat's position against a pre-defined race course and displays the real-time navigation metrics you need during a regatta.
+
+---
+
+## Screenshots
+
+| Courses | Map | Race |
+|:---:|:---:|:---:|
+| <img src="screenshots/courses.png" alt="Course library with bundled Chicago courses" width="240"> | <img src="screenshots/map.png" alt="Top-down course map with live boat position" width="240"> | <img src="screenshots/race.png" alt="Live race screen showing VMG, distance, bearing, SOG and COG" width="240"> |
+| Pick a course from the bundled library or build your own | Offline top-down plot of the course with your boat and heading | Live metrics with the race clock running and auto-advance armed |
+
+Captured from a real build driven by the boat simulator — see
+[docs/screenshots.md](docs/screenshots.md) to retake them.
 
 ---
 
@@ -68,18 +81,6 @@ from **Actions → Package APK**; see [docs/release.md](docs/release.md).
 
 ### Apple Watch / Wear OS Companion
 - Sends live race metrics to a paired watch via a native `MethodChannel`
-
----
-
-## Screenshots
-
-| Courses | Map | Race |
-|:---:|:---:|:---:|
-| <img src="screenshots/courses.png" alt="Course library with bundled Chicago courses" width="240"> | <img src="screenshots/map.png" alt="Top-down course map with live boat position" width="240"> | <img src="screenshots/race.png" alt="Live race screen showing VMG, distance, bearing, SOG and COG" width="240"> |
-| Pick a course from the bundled library or build your own | Top-down plot of the course with your boat and heading, over a real-world basemap that falls back to an offline chart | Live metrics with the race clock running and auto-advance armed |
-
-Captured from a real build driven by the boat simulator — see
-[docs/screenshots.md](docs/screenshots.md) to retake them.
 
 ---
 
@@ -405,6 +406,9 @@ Please see [CONTRIBUTING.md](CONTRIBUTING.md) for workflow and quality expectati
 - **On-demand APK builds** — *Actions → Package APK* produces install-ready
   per-ABI APKs (~18MB) without cutting a release, optionally attached to a
   rolling `latest-build` prerelease for testers
+  ([docs/release.md](docs/release.md))
+- **On-demand AAB builds** — *Actions → Package AAB* produces a signed Play
+  Store-submittable App Bundle without cutting a release
   ([docs/release.md](docs/release.md))
 - Issue templates, PR template, CODEOWNERS, Security Policy, Code of Conduct
 
