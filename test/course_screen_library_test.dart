@@ -159,7 +159,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Privacy Policy'), findsWidgets);
-      expect(find.text('Effective July 3, 2026'), findsOneWidget);
+      expect(find.text('Effective November 28, 2026'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Where data is stored'),
         200,

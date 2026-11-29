@@ -1,0 +1,275 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Race Mate / project: race-maite)
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore
+// data structures (matching lib/models/user_profile.dart and
+// lib/services/user_profile_store.dart):
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal {userId} and request.auth.uid)
+//   - email: string (required, max 320 chars, empty or valid email format) - PII
+//   - displayName: string (required, max 100 chars) - sailor display name
+//   - photoUrl: string | null (required key, null or http(s) URL max 2048 chars)
+//   - providerIds: list<string> (required, max 5 items, each non-empty <= 64 chars)
+//   - membershipTier: string (required, immutable by clients; must be 'free' on create)
+//   - boat: map | null (required key, null or BoatProfile map with exact keys:
+//       - name: string (required, non-empty, max 100 chars)
+//       - boatClass: string (required, max 100 chars)
+//       - sailNumber: string (required, max 100 chars)
+//       - homeClub: string (required, max 100 chars)
+//       - rating: string (required, max 100 chars))
+//   - recordedActivityCount: int (required, >= 0 and <= 1000000)
+//   - createdAt: timestamp (required, immutable after create; client-captured offline-first)
+//   - updatedAt: timestamp (required, client-captured offline-first)
+//   - lastSignInAt: timestamp (required, client-captured offline-first)
+//
+// Collection: users/{userId}/activities
+// Document ID: {activityId} (firestore-safe summary id)
+// Fields:
+//   - id: string (required, immutable after create, non-empty, max 128 chars)
+//   - courseName: string (required, max 150 chars)
+//   - startedAt: timestamp (required)
+//   - finishedAt: timestamp (required)
+//   - totalMarks: int (required, >= 0 and <= 500)
+//   - finalMarkIndex: int (required, >= 0 and <= 500)
+//   - completedCourse: bool (required)
+//   - pointCount: int (required, >= 0 and <= 10000000)
+//   - distanceNm: number (required, >= 0 and <= 100000)
+//   - boatName: string (optional, max 100 chars if present)
+//
+// Access & Offline-First Assumptions:
+//   - User documents contain PII (email, displayName, photoUrl) and are strictly
+//     owner-only on get/write/delete. Collection listing of `users` is denied
+//     for all clients (admins inspect users via Firebase Console / Admin SDK).
+//   - Race Mate is offline-first for offshore sailing: timestamps may be captured
+//     offline and synced later, and an activity summary may sync before the parent
+//     user profile document exists remotely.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path resource
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via its uid field
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    // Verify uid matches the authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the incoming document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate URL format (must start with https:// or http://)
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validate a single Firebase Auth provider ID string
+    function isValidProviderId(id) {
+      return id is string && id.size() > 0 && id.size() <= 64;
+    }
+
+    // Validate providerIds list length and every element type/length
+    function isValidProviderIds(ids) {
+      return ids is list &&
+        ids.size() <= 5 &&
+        (ids.size() < 1 || isValidProviderId(ids[0])) &&
+        (ids.size() < 2 || isValidProviderId(ids[1])) &&
+        (ids.size() < 3 || isValidProviderId(ids[2])) &&
+        (ids.size() < 4 || isValidProviderId(ids[3])) &&
+        (ids.size() < 5 || isValidProviderId(ids[4]));
+    }
+
+    // Validate optional boat map structure, field types, and string lengths
+    function isValidBoat(boat) {
+      return boat == null || (
+        boat is map &&
+        boat.keys().hasOnly(['name', 'boatClass', 'sailNumber', 'homeClub', 'rating']) &&
+        boat.keys().hasAll(['name', 'boatClass', 'sailNumber', 'homeClub', 'rating']) &&
+        boat.name is string && boat.name.size() > 0 && boat.name.size() <= 100 &&
+        boat.boatClass is string && boat.boatClass.size() <= 100 &&
+        boat.sailNumber is string && boat.sailNumber.size() <= 100 &&
+        boat.homeClub is string && boat.homeClub.size() <= 100 &&
+        boat.rating is string && boat.rating.size() <= 100
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let allowedKeys = [
+        'uid',
+        'email',
+        'displayName',
+        'photoUrl',
+        'providerIds',
+        'membershipTier',
+        'boat',
+        'recordedActivityCount',
+        'createdAt',
+        'updatedAt',
+        'lastSignInAt'
+      ];
+      return hasOnlyAllowedFields(allowedKeys) &&
+        hasRequiredFields(allowedKeys) &&
+        data.uid is string && data.uid == userId &&
+        data.email is string && data.email.size() <= 320 &&
+          (data.email.size() == 0 || isValidEmail(data.email)) &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        (data.photoUrl == null ||
+          (data.photoUrl is string && data.photoUrl.size() <= 2048 && isValidUrl(data.photoUrl))) &&
+        isValidProviderIds(data.providerIds) &&
+        data.membershipTier is string &&
+          data.membershipTier.size() > 0 &&
+          data.membershipTier.size() <= 32 &&
+        isValidBoat(data.boat) &&
+        data.recordedActivityCount is int &&
+          data.recordedActivityCount >= 0 &&
+          data.recordedActivityCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.lastSignInAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      let allowedKeys = [
+        'id',
+        'courseName',
+        'startedAt',
+        'finishedAt',
+        'totalMarks',
+        'finalMarkIndex',
+        'completedCourse',
+        'pointCount',
+        'distanceNm',
+        'boatName'
+      ];
+      let requiredKeys = [
+        'id',
+        'courseName',
+        'startedAt',
+        'finishedAt',
+        'totalMarks',
+        'finalMarkIndex',
+        'completedCourse',
+        'pointCount',
+        'distanceNm'
+      ];
+      return hasOnlyAllowedFields(allowedKeys) &&
+        hasRequiredFields(requiredKeys) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.courseName is string && data.courseName.size() <= 150 &&
+        data.startedAt is timestamp &&
+        data.finishedAt is timestamp &&
+        data.totalMarks is int && data.totalMarks >= 0 && data.totalMarks <= 500 &&
+        data.finalMarkIndex is int && data.finalMarkIndex >= 0 && data.finalMarkIndex <= 500 &&
+        data.completedCourse is bool &&
+        data.pointCount is int && data.pointCount >= 0 && data.pointCount <= 10000000 &&
+        data.distanceNm is number && data.distanceNm >= 0 && data.distanceNm <= 100000 &&
+        (!('boatName' in data) ||
+          (data.boatName is string && data.boatName.size() <= 100));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents (contains PII: email, displayName, photoUrl)
+    match /users/{userId} {
+      // Only the authenticated owner can read their own profile
+      allow get: if isOwner(userId);
+
+      // Explicitly deny listing users to prevent enumerating accounts/PII
+      allow list: if false;
+
+      // Owner can create their own profile; membershipTier is locked to 'free'
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.membershipTier == 'free';
+
+      // Owner can update mutable profile fields; uid, membershipTier, and createdAt are immutable
+      allow update: if isOwner(userId) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['uid', 'membershipTier', 'createdAt']) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.membershipTier == resource.data.membershipTier &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      // Owner can delete their own profile (used by in-app account deletion)
+      allow delete: if isOwner(userId);
+
+      // Lightweight synced race/sailing activity summaries
+      match /activities/{activityId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidActivity(request.resource.data);
+
+        allow update: if isOwner(userId) &&
+          isValidActivity(request.resource.data) &&
+          request.resource.data.id == resource.data.id;
+
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny-all fallback for any unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,20 +1,49 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'app_shell.dart';
+import 'firebase_options.dart';
 import 'models/course.dart';
 import 'services/app_analytics.dart';
+import 'services/auth_service.dart';
 import 'services/course_file.dart';
 import 'services/course_store.dart';
+import 'services/user_profile_store.dart';
 import 'widgets/imported_course_picker_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppAnalytics.instance.initialize();
-  runApp(const SailRaceApp());
+  FirebaseApp? firebaseApp;
+  try {
+    firebaseApp = await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (error) {
+    debugPrint('Firebase initialization failed: $error');
+  }
+
+  AuthService? authService;
+  UserProfileStore? profileStore;
+  if (firebaseApp != null) {
+    final auth = FirebaseAuth.instanceFor(app: firebaseApp);
+    final firestore = FirebaseFirestore.instanceFor(app: firebaseApp);
+    authService = FirebaseAuthService(auth);
+    profileStore = UserProfileStore(
+      backend: FirestoreUserProfileBackend(firestore),
+    );
+    await AppAnalytics.instance.initialize();
+  }
+  runApp(SailRaceApp(authService: authService, profileStore: profileStore));
 }
 
 class SailRaceApp extends StatelessWidget {
-  const SailRaceApp({super.key});
+  const SailRaceApp({super.key, this.authService, this.profileStore});
+
+  final AuthService? authService;
+  final UserProfileStore? profileStore;
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +53,16 @@ class SailRaceApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6FB8)),
         useMaterial3: true,
       ),
-      home: const _Home(),
+      home: _Home(authService: authService, profileStore: profileStore),
     );
   }
 }
 
 class _Home extends StatefulWidget {
-  const _Home();
+  const _Home({required this.authService, required this.profileStore});
+
+  final AuthService? authService;
+  final UserProfileStore? profileStore;
 
   @override
   State<_Home> createState() => _HomeState();
@@ -120,6 +152,8 @@ class _HomeState extends State<_Home> {
       course: course,
       onCourseChanged: _onCourseChanged,
       showTourOnFirstLaunch: true,
+      authService: widget.authService,
+      profileStore: widget.profileStore,
     );
   }
 }

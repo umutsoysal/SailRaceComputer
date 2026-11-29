@@ -18,6 +18,7 @@ class MapScreen extends StatefulWidget {
     required this.course,
     this.positionSource,
     this.tileSource,
+    this.profileAction,
   });
 
   final Course course;
@@ -30,6 +31,7 @@ class MapScreen extends StatefulWidget {
   /// Optional override for the basemap tiles. Null means the screen owns a
   /// [MapTileLoader] of its own; an injected source is not disposed here.
   final TileImageSource? tileSource;
+  final Widget? profileAction;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -133,6 +135,7 @@ class _MapScreenState extends State<MapScreen> {
               _basemapEnabled ? Icons.layers : Icons.layers_clear_outlined,
             ),
           ),
+          ?widget.profileAction,
         ],
       ),
       body: widget.course.buoys.isEmpty
