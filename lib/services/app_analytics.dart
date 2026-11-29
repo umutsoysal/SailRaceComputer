@@ -1,10 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-
-import '../firebase_options.dart';
 
 /// Small wrapper around Firebase Analytics so the rest of the app can log
 /// meaningful product events without depending on plugin details.
@@ -27,18 +24,11 @@ class AppAnalytics {
     _didAttemptInitialization = true;
     _initializing = true;
     try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-      }
-      _analytics = FirebaseAnalytics.instance;
-      await _analytics!.setAnalyticsCollectionEnabled(true);
+      final analytics = FirebaseAnalytics.instance;
+      await analytics.setAnalyticsCollectionEnabled(true);
+      _analytics = analytics;
     } catch (error, stackTrace) {
-      debugPrint(
-        'Firebase analytics is disabled until FlutterFire is configured: '
-        '$error',
-      );
+      debugPrint('Firebase Analytics initialization failed: $error');
       debugPrintStack(stackTrace: stackTrace);
     } finally {
       _initializing = false;
@@ -93,6 +83,29 @@ class AppAnalytics {
           'completed_course': completedCourse ? 1 : 0,
           'duration_seconds': durationSeconds,
           'track_point_count': trackPointCount,
+        },
+      ),
+    );
+  }
+
+  void logSignIn({required String method}) {
+    unawaited(_logEvent('login', parameters: {'method': method}));
+  }
+
+  void logSignUp({required String method}) {
+    unawaited(_logEvent('sign_up', parameters: {'method': method}));
+  }
+
+  void logBoatRegistered({
+    required bool hasClass,
+    required bool hasSailNumber,
+  }) {
+    unawaited(
+      _logEvent(
+        'boat_registered',
+        parameters: {
+          'has_class': hasClass ? 1 : 0,
+          'has_sail_number': hasSailNumber ? 1 : 0,
         },
       ),
     );

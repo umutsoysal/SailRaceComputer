@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/course.dart';
 import '../services/app_analytics.dart';
+import '../services/auth_service.dart';
 import '../services/course_library.dart';
 import '../services/location_service.dart';
 import '../services/position_source.dart';
 import '../services/race_computations.dart';
 import '../services/race_session_store.dart';
+import '../services/user_profile_store.dart';
 import '../utils/geo.dart';
 import '../widgets/course_map_painter.dart';
 
@@ -20,6 +22,8 @@ class RaceScreen extends StatefulWidget {
   final PositionSource? positionSource;
   final ValueChanged<Course>? onCourseChanged;
   final ValueChanged<bool>? onRecordingChanged;
+  final AuthService? authService;
+  final UserProfileStore? profileStore;
 
   const RaceScreen({
     super.key,
@@ -27,6 +31,8 @@ class RaceScreen extends StatefulWidget {
     this.positionSource,
     this.onCourseChanged,
     this.onRecordingChanged,
+    this.authService,
+    this.profileStore,
   });
 
   @override
@@ -384,7 +390,17 @@ class _RaceScreenState extends State<RaceScreen> {
       _reportRecordingChanged();
     }
     try {
-      await _sessionStore.saveCompleted(record);
+      final savedEntry = await _sessionStore.saveCompleted(record);
+      final currentUser = widget.authService?.currentUser;
+      final profileStore = widget.profileStore;
+      if (currentUser != null && profileStore != null) {
+        unawaited(
+          profileStore.syncRecordedActivity(
+            user: currentUser,
+            entry: savedEntry,
+          ),
+        );
+      }
       await _locationService.stop(clearError: true);
       AppAnalytics.instance.logRaceFinished(
         totalMarks: _selectedCourse.buoys.length,

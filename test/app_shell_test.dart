@@ -7,8 +7,59 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sail_race_computer/app_shell.dart';
 import 'package:sail_race_computer/models/course.dart';
+import 'package:sail_race_computer/services/auth_service.dart';
 import 'package:sail_race_computer/services/position_source.dart';
+import 'package:sail_race_computer/services/user_profile_store.dart';
 import 'package:sail_race_computer/utils/geo.dart';
+
+class _TestAuthService implements AuthService {
+  _TestAuthService({AuthUser? initial}) : _user = initial;
+
+  final _controller = StreamController<AuthUser?>.broadcast();
+  AuthUser? _user;
+
+  @override
+  Stream<AuthUser?> get authStateChanges => _controller.stream;
+
+  @override
+  AuthUser? get currentUser => _user;
+
+  @override
+  Future<AuthUser> createAccountWithEmail({
+    required String email,
+    required String password,
+    String? displayName,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteAccount({
+    String? password,
+    Future<void> Function(String uid)? onBeforeDelete,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> sendPasswordResetEmail({required String email}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AuthUser?> signInWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> signOut() async {
+    _user = null;
+    _controller.add(null);
+  }
+
+  @override
+  Future<AuthUser?> updateDisplayName(String displayName) =>
+      throw UnimplementedError();
+}
 
 class _FakePositionSource implements PositionSource {
   _FakePositionSource(this._fix);
@@ -153,5 +204,50 @@ void main() {
 
     expect(find.byKey(const Key('race-tab-recording-indicator')), findsNothing);
     expect(find.byKey(const Key('race-tab-recording-selected')), findsNothing);
+  });
+
+  testWidgets('quick profile avatar opens Sailor Profile from the top bar', (
+    tester,
+  ) async {
+    final course = Course(
+      name: 'Wednesday Series',
+      buoys: [
+        Buoy(name: 'Start', position: const LatLng(41.88, -87.62)),
+        Buoy(name: 'Finish', position: const LatLng(41.89, -87.61)),
+      ],
+    );
+    final auth = _TestAuthService(
+      initial: const AuthUser(
+        uid: 'shell-u1',
+        email: 'helm@example.com',
+        displayName: 'Alex Helm',
+        providerIds: ['google.com'],
+      ),
+    );
+    final profileStore = UserProfileStore();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(
+          course: course,
+          onCourseChanged: (_) {},
+          positionSource: _FakePositionSource(_makePosition()),
+          authService: auth,
+          profileStore: profileStore,
+        ),
+      ),
+    );
+    await _drainAsyncUi(tester);
+
+    final avatarFinder = find.byKey(const Key('profile-avatar-button'));
+    expect(avatarFinder, findsWidgets);
+
+    await tester.tap(avatarFinder.first);
+    await _drainAsyncUi(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Sailor Profile'), findsOneWidget);
+    expect(find.text('Alex Helm'), findsOneWidget);
+    expect(find.text('Free'), findsOneWidget);
   });
 }

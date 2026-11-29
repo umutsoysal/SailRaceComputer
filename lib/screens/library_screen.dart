@@ -21,12 +21,14 @@ class LibraryScreen extends StatefulWidget {
     required this.title,
     required this.mode,
     this.showModeSwitcher = false,
+    this.profileAction,
   });
 
   final ValueChanged<Course> onCourseLoaded;
   final String title;
   final LibraryContentMode mode;
   final bool showModeSwitcher;
+  final Widget? profileAction;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -265,7 +267,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         visibleRaces.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [?widget.profileAction],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : !hasAnyEntries

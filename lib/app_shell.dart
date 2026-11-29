@@ -1,13 +1,21 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
 import 'models/course.dart';
 import 'screens/course_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/map_screen.dart';
+import 'screens/profile_screen.dart';
 import 'screens/race_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/app_analytics.dart';
+import 'services/auth_service.dart';
 import 'services/position_source.dart';
+import 'services/user_profile_store.dart';
 import 'widgets/help_tour.dart';
+import 'widgets/profile_avatar_button.dart';
 
 /// The user-facing app: course editing, racing, recordings, and settings.
 ///
@@ -21,12 +29,18 @@ class AppShell extends StatefulWidget {
     this.positionSource,
     this.initialTab = 0,
     this.showTourOnFirstLaunch = false,
+    this.auth,
+    this.authService,
+    this.profileStore,
   });
 
   final Course course;
   final ValueChanged<Course> onCourseChanged;
   final PositionSource? positionSource;
   final int initialTab;
+  final FirebaseAuth? auth;
+  final AuthService? authService;
+  final UserProfileStore? profileStore;
 
   /// When true, the overlay help tour is shown once on first launch
   /// (tracked via shared preferences). Production enables this; the dev
@@ -41,6 +55,16 @@ class _AppShellState extends State<AppShell> {
   late int _tab = widget.initialTab;
   var _libraryVersion = 0;
   var _raceRecording = false;
+  late final AuthService? _authService =
+      widget.authService ??
+      (widget.auth != null ? FirebaseAuthService(widget.auth!) : null);
+  late final UserProfileStore? _ownedProfileStore =
+      widget.profileStore == null && _authService != null
+      ? UserProfileStore()
+      : null;
+
+  UserProfileStore? get _profileStore =>
+      widget.profileStore ?? _ownedProfileStore;
 
   final _navDestinationKeys = List.generate(
     5,
@@ -50,6 +74,10 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    final currentUser = _authService?.currentUser;
+    if (currentUser != null && _profileStore != null) {
+      unawaited(_profileStore!.syncOnSignIn(currentUser));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _logTabSelection(_tab);
@@ -57,6 +85,45 @@ class _AppShellState extends State<AppShell> {
         if (mounted) _startTour();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _ownedProfileStore?.dispose();
+    super.dispose();
+  }
+
+  void _openRecordingsTab() {
+    if (!mounted) return;
+    setState(() {
+      if (_tab != 3) _libraryVersion++;
+      _tab = 3;
+    });
+    _logTabSelection(3);
+  }
+
+  void _openProfile() {
+    final authService = _authService;
+    final profileStore = _profileStore;
+    if (authService == null || profileStore == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          authService: authService,
+          profileStore: profileStore,
+          onOpenRecordings: _openRecordingsTab,
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildProfileAction() {
+    if (_authService == null) return null;
+    return ProfileAvatarButton(
+      authService: _authService,
+      profileStore: _profileStore,
+      onPressed: _openProfile,
+    );
   }
 
   void _startTour() {
@@ -101,8 +168,8 @@ class _AppShellState extends State<AppShell> {
           targetKey: _navDestinationKeys[4],
           title: 'Settings',
           body:
-              'Preferences, feedback, and legal info. You can replay '
-              'this tour from here anytime.',
+              'Sailor profile, preferences, feedback, and legal info. You can '
+              'replay this tour from here anytime.',
         ),
       ],
       onStepShown: (step) {
@@ -115,6 +182,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final profileAction = _buildProfileAction();
+
     return Scaffold(
       body: IndexedStack(
         index: _tab,
@@ -122,15 +191,19 @@ class _AppShellState extends State<AppShell> {
           CourseScreen(
             course: widget.course,
             onChanged: widget.onCourseChanged,
+            profileAction: profileAction,
           ),
           MapScreen(
             course: widget.course,
             positionSource: widget.positionSource,
+            profileAction: profileAction,
           ),
           RaceScreen(
             course: widget.course,
             positionSource: widget.positionSource,
             onCourseChanged: widget.onCourseChanged,
+            authService: _authService,
+            profileStore: _profileStore,
             onRecordingChanged: (isRecording) {
               if (_raceRecording == isRecording || !mounted) return;
               setState(() => _raceRecording = isRecording);
@@ -144,8 +217,14 @@ class _AppShellState extends State<AppShell> {
             },
             title: 'Recordings',
             mode: LibraryContentMode.recordings,
+            profileAction: profileAction,
           ),
-          SettingsScreen(onStartTour: _startTour),
+          SettingsScreen(
+            onStartTour: _startTour,
+            authService: _authService,
+            profileStore: _profileStore,
+            onOpenRecordings: _openRecordingsTab,
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(

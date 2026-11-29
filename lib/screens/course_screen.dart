@@ -19,10 +19,12 @@ class CourseScreen extends StatefulWidget {
     super.key,
     required this.course,
     required this.onChanged,
+    this.profileAction,
   });
 
   final Course course;
   final ValueChanged<Course> onChanged;
+  final Widget? profileAction;
 
   @override
   State<CourseScreen> createState() => _CourseScreenState();
@@ -432,6 +434,7 @@ class _CourseScreenState extends State<CourseScreen> {
       appBar: AppBar(
         title: const Text('Courses'),
         actions: [
+          ?widget.profileAction,
           PopupMenuButton<String>(
             tooltip: 'Course options',
             icon: const Icon(Icons.more_vert),
