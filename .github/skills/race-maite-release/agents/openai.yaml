@@ -1,0 +1,4 @@
+interface:
+  display_name: "Race Maite Releases"
+  short_description: "Build and release Race Maite for Android and iOS"
+  default_prompt: "Use $race-maite-release to prepare the next Android and iOS releases for Race Maite and report what is ready for upload."
