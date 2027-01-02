@@ -91,4 +91,56 @@ void main() {
     expect(saved, hasLength(1));
     expect(saved.single.title, 'Two');
   });
+
+  group('RaceSessionStore.clear', () {
+    RaceSessionRecord race(int hour) => RaceSessionRecord(
+      courseName: 'Race at $hour',
+      startedAt: DateTime.utc(2026, 7, 2, hour),
+      finishedAt: DateTime.utc(2026, 7, 2, hour, 30),
+      totalMarks: 2,
+      finalMarkIndex: 1,
+      completedCourse: true,
+      track: const [],
+    );
+
+    test('removes every recording and both last-race caches', () async {
+      final store = RaceSessionStore();
+      await store.saveCompleted(race(10));
+      await store.saveCompleted(race(12));
+      expect(await store.listSaved(), hasLength(2));
+
+      await store.clear();
+
+      expect(await store.listSaved(), isEmpty);
+      expect(await store.loadLast(), isNull);
+      expect(await store.loadLastGpx(), isNull);
+      expect(await store.loadLastEntry(), isNull);
+    });
+
+    test('clears a legacy recording even when the library is absent', () async {
+      final store = RaceSessionStore();
+      await store.saveCompleted(race(10));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('sail_race_session_library_v2');
+      expect((await store.loadLastEntry())?.id, 'legacy:last');
+
+      await store.clear();
+
+      expect(await store.loadLast(), isNull);
+      expect(await store.loadLastGpx(), isNull);
+    });
+
+    test('repeated clears preserve unrelated preferences', () async {
+      final store = RaceSessionStore();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('sail_race_basemap_enabled_v1', false);
+      await store.saveCompleted(race(10));
+
+      await store.clear();
+      await store.clear();
+
+      expect(prefs.getBool('sail_race_basemap_enabled_v1'), isFalse);
+      expect(await store.loadLastEntry(), isNull);
+    });
+  });
 }
